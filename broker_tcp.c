@@ -14,6 +14,7 @@
 #define MAX_CLIENTS 32
 #define MAX_TOPICS_PER_CLIENT 16
 #define MAX_TOPIC_LEN 64
+#define MAX_RETAINED_MESSAGES 128
 #define BUFFER_SIZE 1024
 
 typedef struct {
@@ -25,6 +26,12 @@ typedef struct {
     int buffer_len;
     struct sockaddr_in addr;
 } Client;
+
+typedef struct {
+    int active;
+    char topic[MAX_TOPIC_LEN];
+    char message[BUFFER_SIZE];
+} RetainedMessage;
 
 static void print_usage(const char *program_name) {
     fprintf(stderr, "Uso: %s <puerto>\n", program_name);
@@ -94,6 +101,32 @@ static void remove_client(Client clients[], int index) {
     clients[index].buffer_len = 0;
 }
 
+static void send_retained_messages(const RetainedMessage retained_messages[],
+                                   Client clients[],
+                                   int index,
+                                   const char *topic) {
+    int i;
+    for (i = 0; i < MAX_RETAINED_MESSAGES; i++) {
+        char out[BUFFER_SIZE];
+
+        if (!retained_messages[i].active) {
+            continue;
+        }
+        if (!same_topic(retained_messages[i].topic, topic)) {
+            continue;
+        }
+
+        snprintf(out, sizeof(out), "MSG %s %s\n",
+                 retained_messages[i].topic,
+                 retained_messages[i].message);
+
+        if (send_all(clients[index].fd, out) < 0) {
+            remove_client(clients, index);
+            return;
+        }
+    }
+}
+
 static void forward_message(Client clients[], const char *topic, const char *message) {
     char out[BUFFER_SIZE];
     int i;
@@ -113,7 +146,39 @@ static void forward_message(Client clients[], const char *topic, const char *mes
     }
 }
 
-static void handle_command(Client clients[], int index, char *line) {
+static void send_retained_messages(const RetainedMessage retained_messages[],
+                                   Client clients[],
+                                   int index,
+                                   const char *topic) {
+    int i;
+
+    for (i = MAX_RETAINED_MESSAGES - 1; i >= 0; i--) {
+        char out[BUFFER_SIZE];
+
+        if (!retained_messages[i].active) {
+            continue;
+        }
+        if (!same_topic(retained_messages[i].topic, topic)) {
+            continue;
+        }
+
+        snprintf(out,
+                 sizeof(out),
+                 "MSG %s %s\n",
+                 retained_messages[i].topic,
+                 retained_messages[i].message);
+
+        if (send_all(clients[index].fd, out) < 0) {
+            remove_client(clients, index);
+            return;
+        }
+    }
+}
+
+static void handle_command(Client clients[],
+                           RetainedMessage retained_messages[],
+                           int index,
+                           char *line) {
     char *topic;
     char *message;
     char *separator;
@@ -132,6 +197,11 @@ static void handle_command(Client clients[], int index, char *line) {
 
         add_topic(&clients[index], topic);
         printf("TCP broker: fd=%d suscrito a %s\n", clients[index].fd, topic);
+        if (send_all(clients[index].fd, "OK SUB\n") < 0) {
+            remove_client(clients, index);
+            return;
+        }
+        send_retained_messages(retained_messages, clients, index, topic);
         return;
     }
 
@@ -152,6 +222,7 @@ static void handle_command(Client clients[], int index, char *line) {
         }
 
         printf("TCP broker: tema=%s mensaje=%s\n", topic, message);
+        store_retained_message(retained_messages, topic, message);
         forward_message(clients, topic, message);
         return;
     }
@@ -159,7 +230,7 @@ static void handle_command(Client clients[], int index, char *line) {
     send_all(clients[index].fd, "ERR comando desconocido\n");
 }
 
-static void handle_client_data(Client clients[], int index) {
+static void handle_client_data(Client clients[], RetainedMessage retained_messages[], int index) {
     char recv_buffer[BUFFER_SIZE];
     ssize_t received;
 
@@ -198,7 +269,7 @@ static void handle_client_data(Client clients[], int index) {
         clients[index].buffer_len -= line_length;
         clients[index].buffer[clients[index].buffer_len] = '\0';
 
-        handle_command(clients, index, line);
+        handle_command(clients, retained_messages, index, line);
         if (!clients[index].active) {
             return;
         }
@@ -280,6 +351,7 @@ int main(int argc, char *argv[]) {
     int port;
     int server_fd;
     Client clients[MAX_CLIENTS];
+    RetainedMessage retained_messages[MAX_RETAINED_MESSAGES];
     int i;
 
     if (argc != 2) {
@@ -298,6 +370,10 @@ int main(int argc, char *argv[]) {
         clients[i].fd = -1;
         clients[i].topic_count = 0;
         clients[i].buffer_len = 0;
+    }
+
+    for (i = 0; i < MAX_RETAINED_MESSAGES; i++) {
+        retained_messages[i].active = 0;
     }
 
     server_fd = create_server_socket(port);
@@ -343,7 +419,7 @@ int main(int argc, char *argv[]) {
                 continue;
             }
             if (FD_ISSET(clients[i].fd, &read_fds)) {
-                handle_client_data(clients, i);
+                handle_client_data(clients, retained_messages, i);
             }
         }
     }
