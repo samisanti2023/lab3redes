@@ -1,5 +1,19 @@
 #define _POSIX_C_SOURCE 200809L
 
+/*
+ * broker_tcp.c
+ *
+ * Rol:
+ *   Este programa es el broker de la variante TCP. Acepta conexiones
+ *   de publishers y subscribers, interpreta comandos de texto y
+ *   redistribuye mensajes a los clientes suscritos a cada tema.
+ *
+ * Particularidades de esta implementacion:
+ *   - Usa select para atender varios sockets sin hilos.
+ *   - Mantiene un buffer por cliente para reconstruir lineas TCP.
+ *   - Conserva mensajes retenidos por tema para subscribers tardios.
+ */
+
 #include <arpa/inet.h>
 #include <errno.h>
 #include <netinet/in.h>
@@ -17,6 +31,27 @@
 #define MAX_RETAINED_MESSAGES 128
 #define BUFFER_SIZE 1024
 
+/*
+ * Client
+ * ------
+ * Representa un cliente TCP conectado al broker.
+ *
+ * Campos:
+ *   - active:
+ *       indica si la posicion del arreglo esta ocupada.
+ *   - fd:
+ *       descriptor del socket conectado a ese cliente.
+ *   - topic_count:
+ *       numero de temas registrados para este cliente.
+ *   - topics:
+ *       arreglo fijo con los nombres de los temas.
+ *   - buffer:
+ *       acumulador para bytes recibidos desde TCP.
+ *   - buffer_len:
+ *       cantidad de bytes validos almacenados actualmente.
+ *   - addr:
+ *       direccion remota del cliente, util para logging.
+ */
 typedef struct {
     int active;
     int fd;
@@ -27,16 +62,55 @@ typedef struct {
     struct sockaddr_in addr;
 } Client;
 
+/*
+ * RetainedMessage
+ * ---------------
+ * Estructura que guarda un mensaje retenido por el broker.
+ *
+ * Campos:
+ *   - active:
+ *       indica si la entrada contiene un mensaje valido.
+ *   - topic:
+ *       tema al que pertenece el mensaje.
+ *   - message:
+ *       texto original publicado.
+ *
+ * Uso:
+ *   Cuando un subscriber se registra despues de que ya hubo
+ *   publicaciones, el broker puede reenviar estos mensajes retenidos.
+ */
 typedef struct {
     int active;
     char topic[MAX_TOPIC_LEN];
     char message[BUFFER_SIZE];
 } RetainedMessage;
 
+/*
+ * print_usage
+ * -----------
+ * Entrada:
+ *   - program_name: nombre del ejecutable.
+ *
+ * Salida:
+ *   - Imprime en stderr el formato correcto de uso.
+ */
 static void print_usage(const char *program_name) {
     fprintf(stderr, "Uso: %s <puerto>\n", program_name);
 }
 
+/*
+ * trim_line
+ * ---------
+ * Entrada:
+ *   - line: cadena modificable terminada en '\0'.
+ *
+ * Salida:
+ *   - No retorna valor; elimina saltos de linea finales.
+ *
+ * Uso:
+ *   El protocolo de aplicacion en TCP usa lineas terminadas en '\n'.
+ *   Antes de parsearlas se limpian posibles '\n' y '\r'.
+ */
 static void trim_line(char *line) {
     size_t len = strlen(line);
     while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r')) {
@@ -45,6 +119,21 @@ static void trim_line(char *line) {
     }
 }
 
+/*
+ * send_all
+ * --------
+ * Entrada:
+ *   - fd: socket TCP de destino.
+ *   - data: cadena terminada en '\0' que debe enviarse completa.
+ *
+ * Salida:
+ *   - 0 si todos los bytes se enviaron.
+ *   - -1 si send falla o si la conexion se cierra.
+ *
+ * Motivacion:
+ *   TCP permite envios parciales; por eso esta rutina insiste hasta
+ *   que el total de bytes enviados coincide con strlen(data).
+ */
 static int send_all(int fd, const char *data) {
     size_t total = 0;
     size_t length = strlen(data);
@@ -60,10 +149,31 @@ static int send_all(int fd, const char *data) {
     return 0;
 }
 
+/*
+ * same_topic
+ * ----------
+ * Entrada:
+ *   - a, b: nombres de temas.
+ *
+ * Salida:
+ *   - 1 si ambos temas son iguales.
+ *   - 0 si son distintos.
+ */
 static int same_topic(const char *a, const char *b) {
     return strcmp(a, b) == 0;
 }
 
+/*
+ * has_topic
+ * ---------
+ * Entrada:
+ *   - client: cliente TCP ya registrado.
+ *   - topic: tema a consultar.
+ *
+ * Salida:
+ *   - 1 si el cliente ya esta suscrito a ese tema.
+ *   - 0 si no lo esta.
+ */
 static int has_topic(const Client *client, const char *topic) {
     int i;
     for (i = 0; i < client->topic_count; i++) {
@@ -74,6 +184,20 @@ static int has_topic(const Client *client, const char *topic) {
     return 0;
 }
 
+/*
+ * add_topic
+ * ---------
+ * Entrada:
+ *   - client: cliente cuyo listado de temas se actualizara.
+ *   - topic: nuevo tema a registrar.
+ *
+ * Salida:
+ *   - No retorna valor.
+ *
+ * Reglas:
+ *   - Si el cliente ya esta suscrito, no duplica la entrada.
+ *   - Si se alcanzo la capacidad maxima, ignora la peticion.
+ */
 static void add_topic(Client *client, const char *topic) {
     if (client->topic_count >= MAX_TOPICS_PER_CLIENT) {
         return;
@@ -88,6 +212,20 @@ static void add_topic(Client *client, const char *topic) {
     client->topic_count++;
 }
 
+/*
+ * remove_client
+ * -------------
+ * Entrada:
+ *   - clients: tabla global de clientes TCP.
+ *   - index: posicion del cliente a retirar.
+ *
+ * Salida:
+ *   - No retorna valor.
+ *
+ * Efecto lateral:
+ *   Cierra el socket del cliente, limpia su estado y deja la posicion
+ *   disponible para una conexion futura.
+ */
 static void remove_client(Client clients[], int index) {
     if (!clients[index].active) {
         return;
@@ -101,6 +239,21 @@ static void remove_client(Client clients[], int index) {
     clients[index].buffer_len = 0;
 }
 
+/*
+ * forward_message
+ * ---------------
+ * Entrada:
+ *   - clients: tabla de clientes TCP.
+ *   - topic: tema del mensaje.
+ *   - message: contenido textual del evento.
+ *
+ * Salida:
+ *   - No retorna valor.
+ *
+ * Funcion:
+ *   Construye una linea "MSG <tema> <mensaje>\n" y la envia a todos
+ *   los clientes activos que esten suscritos a ese tema.
+ */
 static void forward_message(Client clients[], const char *topic, const char *message) {
     char out[BUFFER_SIZE];
     int i;
@@ -120,6 +273,26 @@ static void forward_message(Client clients[], const char *topic, const char *mes
     }
 }
 
+/*
+ * send_retained_messages
+ * ----------------------
+ * Entrada:
+ *   - retained_messages: historial retenido del broker.
+ *   - clients: tabla de clientes conectados.
+ *   - index: cliente destino.
+ *   - topic: tema que acaba de suscribirse.
+ *
+ * Salida:
+ *   - No retorna valor.
+ *
+ * Uso:
+ *   Se llama inmediatamente despues de una suscripcion exitosa para
+ *   entregar al cliente cualquier mensaje retenido de ese tema.
+ *
+ * Detalle:
+ *   El recorrido se hace desde el final hacia el inicio para priorizar
+ *   las entradas mas recientes cuando existen varias coincidencias.
+ */
 static void send_retained_messages(const RetainedMessage retained_messages[],
                                    Client clients[],
                                    int index,
@@ -149,11 +322,28 @@ static void send_retained_messages(const RetainedMessage retained_messages[],
     }
 }
 
+/*
+ * store_retained_message
+ * ----------------------
+ * Entrada:
+ *   - retained_messages: arreglo fijo de mensajes retenidos.
+ *   - topic: tema asociado al mensaje.
+ *   - message: contenido publicado.
+ *
+ * Salida:
+ *   - No retorna valor.
+ *
+ * Politica de almacenamiento:
+ *   - Si ya existe un mensaje retenido para el tema, actualiza su
+ *     contenido con la publicacion mas reciente.
+ *   - Si no existe, utiliza la primera posicion libre disponible.
+ *   - Si no hay espacio libre, la publicacion no se agrega al historial.
+ */
 static void store_retained_message(RetainedMessage retained_messages[],
-                                    const char *topic,
-                                    const char *message) {
+                                   const char *topic,
+                                   const char *message) {
     int i;
-    /* Update existing retained message for topic if present */
+
     for (i = 0; i < MAX_RETAINED_MESSAGES; i++) {
         if (retained_messages[i].active &&
             strcmp(retained_messages[i].topic, topic) == 0) {
@@ -162,7 +352,7 @@ static void store_retained_message(RetainedMessage retained_messages[],
             return;
         }
     }
-    /* Find a free slot */
+
     for (i = 0; i < MAX_RETAINED_MESSAGES; i++) {
         if (!retained_messages[i].active) {
             retained_messages[i].active = 1;
@@ -175,6 +365,27 @@ static void store_retained_message(RetainedMessage retained_messages[],
     }
 }
 
+/*
+ * handle_command
+ * --------------
+ * Entrada:
+ *   - clients: tabla de clientes conectados.
+ *   - retained_messages: arreglo de mensajes retenidos.
+ *   - index: cliente que envio la linea.
+ *   - line: linea completa recibida desde TCP.
+ *
+ * Salida:
+ *   - No retorna valor.
+ *
+ * Comandos soportados:
+ *   - SUB <tema>
+ *   - PUB <tema> <mensaje>
+ *
+ * Efectos:
+ *   - Registra suscripciones.
+ *   - Almacena mensajes retenidos.
+ *   - Reenvia publicaciones a los subscribers correspondientes.
+ */
 static void handle_command(Client clients[],
                            RetainedMessage retained_messages[],
                            int index,
@@ -230,6 +441,26 @@ static void handle_command(Client clients[],
     send_all(clients[index].fd, "ERR comando desconocido\n");
 }
 
+/*
+ * handle_client_data
+ * ------------------
+ * Entrada:
+ *   - clients: tabla de clientes TCP.
+ *   - retained_messages: historial retenido del broker.
+ *   - index: posicion del cliente origen.
+ *
+ * Salida:
+ *   - No retorna valor.
+ *
+ * Funcion:
+ *   Lee bytes desde el socket, los acumula en el buffer del cliente
+ *   y extrae lineas completas separadas por '\n'. Cada linea completa
+ *   se entrega a handle_command para su parseo.
+ *
+ * Motivacion:
+ *   TCP entrega un flujo de bytes, no mensajes delimitados. Por eso
+ *   el broker necesita reconstruir lineas de aplicacion manualmente.
+ */
 static void handle_client_data(Client clients[], RetainedMessage retained_messages[], int index) {
     char recv_buffer[BUFFER_SIZE];
     ssize_t received;
@@ -276,6 +507,22 @@ static void handle_client_data(Client clients[], RetainedMessage retained_messag
     }
 }
 
+/*
+ * create_server_socket
+ * --------------------
+ * Entrada:
+ *   - port: puerto donde el broker debe quedar escuchando.
+ *
+ * Salida:
+ *   - Descriptor del socket servidor listo para accept.
+ *   - -1 si falla alguna etapa de creacion o configuracion.
+ *
+ * Pasos:
+ *   1. socket(AF_INET, SOCK_STREAM)
+ *   2. setsockopt(SO_REUSEADDR)
+ *   3. bind al puerto solicitado
+ *   4. listen con capacidad MAX_CLIENTS
+ */
 static int create_server_socket(int port) {
     int server_fd;
     int yes = 1;
@@ -313,6 +560,21 @@ static int create_server_socket(int port) {
     return server_fd;
 }
 
+/*
+ * accept_client
+ * -------------
+ * Entrada:
+ *   - server_fd: socket de escucha del broker.
+ *   - clients: tabla de clientes donde se insertara la nueva conexion.
+ *
+ * Salida:
+ *   - No retorna valor.
+ *
+ * Funcion:
+ *   Acepta una conexion entrante y la guarda en la primera posicion
+ *   libre del arreglo. Si la tabla esta llena, responde con error
+ *   y cierra el socket recien aceptado.
+ */
 static void accept_client(int server_fd, Client clients[]) {
     int i;
     int client_fd;
@@ -347,6 +609,25 @@ static void accept_client(int server_fd, Client clients[]) {
     close(client_fd);
 }
 
+/*
+ * main
+ * ----
+ * Argumentos esperados:
+ *   argv[1] = puerto TCP del broker
+ *
+ * Flujo:
+ *   1. Valida argumentos y puerto.
+ *   2. Inicializa las tablas de clientes y mensajes retenidos.
+ *   3. Crea el socket servidor.
+ *   4. Ignora SIGPIPE para evitar terminar si un cliente se desconecta
+ *      mientras el broker intenta escribirle.
+ *   5. Entra en un ciclo principal basado en select.
+ *   6. Acepta nuevas conexiones y procesa datos de clientes activos.
+ *
+ * Salida:
+ *   - Retorna 0 si finaliza de forma normal.
+ *   - Retorna 1 si falla la configuracion inicial.
+ */
 int main(int argc, char *argv[]) {
     int port;
     int server_fd;

@@ -1,5 +1,18 @@
 #define _POSIX_C_SOURCE 200809L
 
+/*
+ * subscriber_tcp.c
+ *
+ * Rol:
+ *   Este programa representa a un suscriptor TCP. Se conecta al broker,
+ *   envia una o varias solicitudes de suscripcion y permanece leyendo
+ *   mensajes redistribuidos por el broker.
+ *
+ * Protocolo esperado:
+ *   - hacia el broker: SUB <tema>\n
+ *   - desde el broker: MSG <tema> <mensaje>\n
+ */
+
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <signal.h>
@@ -11,10 +24,33 @@
 
 #define BUFFER_SIZE 1024
 
+/*
+ * print_usage
+ * -----------
+ * Entrada:
+ *   - program_name: nombre del ejecutable.
+ *
+ * Salida:
+ *   - Imprime en stderr el uso correcto del programa.
+ */
 static void print_usage(const char *program_name) {
     fprintf(stderr, "Uso: %s <ip_broker> <puerto> <tema1> [tema2] [tema3] ...\n", program_name);
 }
 
+/*
+ * connect_to_server
+ * -----------------
+ * Entrada:
+ *   - ip: direccion IPv4 del broker.
+ *   - port: puerto TCP del broker.
+ *
+ * Salida:
+ *   - Descriptor de socket conectado si la operacion termina bien.
+ *   - -1 si ocurre un error.
+ *
+ * Uso:
+ *   Encapsula la secuencia socket + inet_pton + connect.
+ */
 static int connect_to_server(const char *ip, int port) {
     int fd;
     struct sockaddr_in server_addr;
@@ -44,6 +80,21 @@ static int connect_to_server(const char *ip, int port) {
     return fd;
 }
 
+/*
+ * send_all
+ * --------
+ * Entrada:
+ *   - fd: descriptor del socket TCP.
+ *   - data: mensaje a enviar, terminado en '\0'.
+ *
+ * Salida:
+ *   - 0 si todos los bytes se enviaron.
+ *   - -1 si ocurre un error durante el envio.
+ *
+ * Motivo:
+ *   Como TCP puede aceptar envios parciales, esta rutina insiste hasta
+ *   completar todo el mensaje de suscripcion.
+ */
 static int send_all(int fd, const char *data) {
     size_t total = 0;
     size_t length = strlen(data);
@@ -59,6 +110,25 @@ static int send_all(int fd, const char *data) {
     return 0;
 }
 
+/*
+ * main
+ * ----
+ * Argumentos esperados:
+ *   argv[1] = ip_broker
+ *   argv[2] = puerto
+ *   argv[3..n] = uno o varios temas
+ *
+ * Flujo:
+ *   1. Valida argumentos y puerto.
+ *   2. Se conecta al broker TCP.
+ *   3. Envia una linea SUB por cada tema indicado.
+ *   4. Entra en un ciclo de recepcion indefinido.
+ *   5. Imprime en pantalla todo lo que el broker reenvia.
+ *
+ * Salida:
+ *   - Retorna 0 si termina de forma limpia.
+ *   - Retorna 1 si hay errores de argumentos, conexion o envio.
+ */
 int main(int argc, char *argv[]) {
     const char *ip;
     int port;

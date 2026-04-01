@@ -1,5 +1,17 @@
 #define _POSIX_C_SOURCE 200809L
 
+/*
+ * publisher_tcp.c
+ *
+ * Rol:
+ *   Este programa actua como publicador TCP. Se conecta al broker,
+ *   construye mensajes con el formato del protocolo de aplicacion
+ *   y los envia en secuencia sobre una conexion TCP persistente.
+ *
+ * Protocolo esperado:
+ *   PUB <tema> <mensaje>\n
+ */
+
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <signal.h>
@@ -14,12 +26,42 @@
 #define DEFAULT_MESSAGES 10
 #define DEFAULT_DELAY_MS 1000
 
+/*
+ * print_usage
+ * -----------
+ * Entrada:
+ *   - program_name: nombre con el que fue invocado el ejecutable.
+ *
+ * Salida:
+ *   - No retorna informacion util; solo imprime el formato correcto
+ *     de ejecucion en stderr.
+ *
+ * Uso:
+ *   Se invoca cuando el usuario proporciona una cantidad invalida
+ *   de argumentos o valores fuera del rango esperado.
+ */
 static void print_usage(const char *program_name) {
     fprintf(stderr,
             "Uso: %s <ip_broker> <puerto> <tema> <nombre_publicador> [cantidad] [delay_ms]\n",
             program_name);
 }
 
+/*
+ * connect_to_server
+ * -----------------
+ * Entrada:
+ *   - ip: cadena con la direccion IPv4 del broker.
+ *   - port: puerto TCP del broker.
+ *
+ * Salida:
+ *   - Retorna el descriptor de socket conectado si todo sale bien.
+ *   - Retorna -1 si ocurre un error durante socket, conversion de IP
+ *     o connect.
+ *
+ * Detalle:
+ *   El socket se crea como AF_INET/SOCK_STREAM porque se trata de la
+ *   variante TCP del laboratorio.
+ */
 static int connect_to_server(const char *ip, int port) {
     int fd;
     struct sockaddr_in server_addr;
@@ -49,6 +91,21 @@ static int connect_to_server(const char *ip, int port) {
     return fd;
 }
 
+/*
+ * send_all
+ * --------
+ * Entrada:
+ *   - fd: descriptor del socket TCP conectado.
+ *   - data: cadena terminada en '\0' que debe enviarse completa.
+ *
+ * Salida:
+ *   - 0 si se transmitieron todos los bytes.
+ *   - -1 si send falla o si la conexion se cierra antes de terminar.
+ *
+ * Motivacion:
+ *   En TCP una llamada a send no garantiza enviar todo el buffer en un
+ *   solo intento. Esta funcion repite el envio hasta completar la cadena.
+ */
 static int send_all(int fd, const char *data) {
     size_t total = 0;
     size_t length = strlen(data);
@@ -64,6 +121,19 @@ static int send_all(int fd, const char *data) {
     return 0;
 }
 
+/*
+ * wait_ms
+ * -------
+ * Entrada:
+ *   - delay_ms: tiempo de espera en milisegundos.
+ *
+ * Salida:
+ *   - No retorna valor.
+ *
+ * Uso:
+ *   Se usa para espaciar la publicacion de eventos y producir una
+ *   secuencia de mensajes mas facil de observar en consola y Wireshark.
+ */
 static void wait_ms(int delay_ms) {
     struct timespec ts;
 
@@ -72,6 +142,28 @@ static void wait_ms(int delay_ms) {
     nanosleep(&ts, NULL);
 }
 
+/*
+ * main
+ * ----
+ * Argumentos esperados:
+ *   argv[1] = ip_broker
+ *   argv[2] = puerto
+ *   argv[3] = tema
+ *   argv[4] = nombre_publicador
+ *   argv[5] = cantidad de mensajes (opcional)
+ *   argv[6] = delay entre mensajes en ms (opcional)
+ *
+ * Flujo:
+ *   1. Valida y parsea argumentos.
+ *   2. Se conecta al broker TCP.
+ *   3. Construye mensajes "PUB <tema> <publicador>: evento <n>\n".
+ *   4. Envia todos los mensajes.
+ *   5. Cierra la conexion y termina.
+ *
+ * Salida:
+ *   - Retorna 0 si la publicacion completa finaliza bien.
+ *   - Retorna 1 si hay errores de argumentos, conexion o envio.
+ */
 int main(int argc, char *argv[]) {
     const char *ip;
     int port;

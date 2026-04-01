@@ -1,5 +1,18 @@
 #define _POSIX_C_SOURCE 200809L
 
+/*
+ * subscriber_udp.c
+ *
+ * Rol:
+ *   Este programa representa a un suscriptor UDP. Crea un socket local,
+ *   envia al broker uno o varios mensajes de suscripcion y luego queda
+ *   esperando datagramas reenviados por el broker.
+ *
+ * Protocolo esperado:
+ *   - hacia el broker: SUB <tema>
+ *   - desde el broker: MSG <tema> <mensaje>
+ */
+
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <stdio.h>
@@ -10,10 +23,39 @@
 
 #define BUFFER_SIZE 1024
 
+/*
+ * print_usage
+ * -----------
+ * Entrada:
+ *   - program_name: nombre del ejecutable.
+ *
+ * Salida:
+ *   - Imprime en stderr el formato correcto de invocacion.
+ */
 static void print_usage(const char *program_name) {
     fprintf(stderr, "Uso: %s <ip_broker> <puerto> <tema1> [tema2] [tema3] ...\n", program_name);
 }
 
+/*
+ * main
+ * ----
+ * Argumentos esperados:
+ *   argv[1] = ip_broker
+ *   argv[2] = puerto
+ *   argv[3..n] = temas
+ *
+ * Flujo:
+ *   1. Valida argumentos.
+ *   2. Crea un socket UDP local.
+ *   3. Hace bind a un puerto efimero para poder recibir respuestas.
+ *   4. Construye la direccion del broker.
+ *   5. Envia un datagrama SUB por cada tema.
+ *   6. Queda en un ciclo de recepcion con recvfrom.
+ *
+ * Salida:
+ *   - Retorna 0 si finaliza limpiamente.
+ *   - Retorna 1 si hay errores de argumentos o de red.
+ */
 int main(int argc, char *argv[]) {
     const char *ip;
     int port;

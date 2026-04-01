@@ -4,4 +4,10 @@ subscriber_tcp
 broker_udp
 publisher_udp
 subscriber_udp
+broker_tcp_asm
+publisher_tcp_asm
+subscriber_tcp_asm
+broker_udp_asm
+publisher_udp_asm
+subscriber_udp_asm
 *.pcap

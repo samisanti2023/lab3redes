@@ -1,5 +1,17 @@
 #define _POSIX_C_SOURCE 200809L
 
+/*
+ * publisher_udp.c
+ *
+ * Rol:
+ *   Este programa actua como publicador UDP. A diferencia de TCP,
+ *   no mantiene una conexion persistente con el broker; simplemente
+ *   envia datagramas al socket UDP del broker.
+ *
+ * Protocolo esperado:
+ *   PUB <tema> <mensaje>
+ */
+
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <stdio.h>
@@ -13,12 +25,34 @@
 #define DEFAULT_MESSAGES 10
 #define DEFAULT_DELAY_MS 1000
 
+/*
+ * print_usage
+ * -----------
+ * Entrada:
+ *   - program_name: nombre del ejecutable.
+ *
+ * Salida:
+ *   - Imprime en stderr el formato correcto de uso.
+ */
 static void print_usage(const char *program_name) {
     fprintf(stderr,
             "Uso: %s <ip_broker> <puerto> <tema> <nombre_publicador> [cantidad] [delay_ms]\n",
             program_name);
 }
 
+/*
+ * wait_ms
+ * -------
+ * Entrada:
+ *   - delay_ms: tiempo de espera en milisegundos.
+ *
+ * Salida:
+ *   - No retorna valor.
+ *
+ * Uso:
+ *   Introduce una pausa entre datagramas consecutivos para que el flujo
+ *   de eventos sea visible y controlable durante las pruebas.
+ */
 static void wait_ms(int delay_ms) {
     struct timespec ts;
 
@@ -27,6 +61,28 @@ static void wait_ms(int delay_ms) {
     nanosleep(&ts, NULL);
 }
 
+/*
+ * main
+ * ----
+ * Argumentos esperados:
+ *   argv[1] = ip_broker
+ *   argv[2] = puerto
+ *   argv[3] = tema
+ *   argv[4] = nombre_publicador
+ *   argv[5] = cantidad de mensajes (opcional)
+ *   argv[6] = delay entre mensajes en ms (opcional)
+ *
+ * Flujo:
+ *   1. Valida los argumentos.
+ *   2. Crea un socket UDP.
+ *   3. Construye la direccion del broker.
+ *   4. Envia varios datagramas "PUB <tema> <publicador>: evento <n>".
+ *   5. Cierra el socket y termina.
+ *
+ * Salida:
+ *   - Retorna 0 si todos los datagramas se enviaron correctamente.
+ *   - Retorna 1 si hay errores de argumentos o de red.
+ */
 int main(int argc, char *argv[]) {
     const char *ip;
     int port;
