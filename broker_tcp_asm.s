@@ -109,7 +109,7 @@ main:
 .L1:
 	movq	209672(%rsp), %rdx
 	subq	%fs:40, %rdx
-	jne	.L131
+	jne	.L135
 	addq	$209688, %rsp
 	.cfi_remember_state
 	.cfi_def_cfa_offset 56
@@ -135,7 +135,7 @@ main:
 	movq	%rax, %rbx
 	movl	%eax, %r12d
 	testl	%eax, %eax
-	jle	.L132
+	jle	.L136
 	leaq	256(%rsp), %rax
 	leaq	66816(%rsp), %rdx
 	movq	%rax, 56(%rsp)
@@ -158,7 +158,7 @@ main:
 .L6:
 	movl	$0, (%rax)
 	addq	$1092, %rax
-	cmpq	%rdx, %rax
+	cmpq	%rax, %rdx
 	jne	.L6
 	xorl	%edx, %edx
 	movl	$1, %esi
@@ -167,7 +167,7 @@ main:
 	call	socket@PLT
 	movl	%eax, 44(%rsp)
 	testl	%eax, %eax
-	js	.L133
+	js	.L137
 	leaq	108(%rsp), %rax
 	movl	44(%rsp), %edi
 	movl	$4, %r8d
@@ -177,7 +177,7 @@ main:
 	movq	%rax, 88(%rsp)
 	call	setsockopt@PLT
 	testl	%eax, %eax
-	js	.L134
+	js	.L138
 	movl	44(%rsp), %edi
 	rolw	$8, %bx
 	pxor	%xmm0, %xmm0
@@ -189,12 +189,12 @@ main:
 	movw	%bx, 130(%rsp)
 	call	bind@PLT
 	testl	%eax, %eax
-	js	.L135
+	js	.L139
 	movl	44(%rsp), %edi
 	movl	$32, %esi
 	call	listen@PLT
 	testl	%eax, %eax
-	js	.L136
+	js	.L140
 	movl	$1, %esi
 	movl	$13, %edi
 	call	__sysv_signal@PLT
@@ -259,27 +259,36 @@ main:
 	call	close@PLT
 	xorl	%eax, %eax
 	jmp	.L1
+.L136:
+	movq	0(%rbp), %rcx
+	movq	stderr(%rip), %rdi
+	leaq	.LC0(%rip), %rdx
+	xorl	%eax, %eax
+	movl	$1, %esi
+	call	__fprintf_chk@PLT
+	movl	$1, %eax
+	jmp	.L1
 .L13:
 	movq	80(%rsp), %rdi
 	call	__fdelt_chk@PLT
 	movq	72(%rsp), %rcx
 	andq	128(%rsp,%rax,8), %rcx
-	jne	.L137
+	jne	.L141
 .L16:
 	movq	56(%rsp), %rax
 	movq	%rax, 8(%rsp)
-	jmp	.L68
+	jmp	.L71
 	.p2align 4,,10
 	.p2align 3
 .L23:
 	addq	$2080, 8(%rsp)
 	movq	8(%rsp), %rax
-	cmpq	%rax, 24(%rsp)
+	cmpq	24(%rsp), %rax
 	je	.L15
-.L68:
+.L71:
 	movq	8(%rsp), %rax
-	movl	(%rax), %ebx
-	testl	%ebx, %ebx
+	movl	(%rax), %ebp
+	testl	%ebp, %ebp
 	je	.L23
 	movslq	4(%rax), %rdi
 	movq	%rdi, %r12
@@ -297,12 +306,12 @@ main:
 	call	recv@PLT
 	movq	%rax, %rbx
 	testq	%rax, %rax
-	jle	.L138
+	jle	.L142
 	movq	8(%rsp), %rax
 	movslq	2060(%rax), %rax
 	leaq	(%rax,%rbx), %rdx
 	cmpq	$1023, %rdx
-	jg	.L139
+	jg	.L143
 	movq	8(%rsp), %r14
 	movq	48(%rsp), %rsi
 	movq	%rbx, %rdx
@@ -316,7 +325,7 @@ main:
 	movb	$0, 1036(%r14,%rbx)
 	.p2align 4,,10
 	.p2align 3
-.L67:
+.L70:
 	movq	32(%rsp), %r14
 	movl	$10, %esi
 	movq	%r14, %rdi
@@ -376,9 +385,9 @@ main:
 	testl	%eax, %eax
 	jne	.L36
 	cmpb	$0, 207620(%rsp)
-	je	.L140
+	je	.L144
 	movq	8(%rsp), %rcx
-	leaq	207620(%rsp), %r14
+	leaq	207620(%rsp), %r13
 	movslq	8(%rcx), %rbp
 	cmpl	$15, %ebp
 	jg	.L39
@@ -391,27 +400,27 @@ main:
 	jmp	.L41
 	.p2align 4,,10
 	.p2align 3
-.L141:
+.L145:
 	addq	$64, %r12
 	cmpq	%r12, %rbx
 	je	.L40
 .L41:
-	movq	%r14, %rsi
+	movq	%r13, %rsi
 	movq	%r12, %rdi
 	call	strcmp@PLT
 	testl	%eax, %eax
-	jne	.L141
+	jne	.L145
 .L39:
 	movq	8(%rsp), %rax
-	movq	%r14, %rcx
+	movq	%r13, %rcx
 	movl	$1, %edi
 	xorl	%r12d, %r12d
 	leaq	.LC14(%rip), %rsi
 	leaq	.LC15(%rip), %rbp
 	movl	$7, %ebx
-	movl	4(%rax), %r13d
+	movl	4(%rax), %r14d
 	xorl	%eax, %eax
-	movl	%r13d, %edx
+	movl	%r14d, %edx
 	call	__printf_chk@PLT
 	.p2align 4,,10
 	.p2align 3
@@ -419,7 +428,7 @@ main:
 	movq	%rbx, %rdx
 	xorl	%ecx, %ecx
 	leaq	0(%rbp,%r12), %rsi
-	movl	%r13d, %edi
+	movl	%r14d, %edi
 	subq	%r12, %rdx
 	call	send@PLT
 	testq	%rax, %rax
@@ -428,17 +437,17 @@ main:
 	cmpq	$6, %r12
 	jbe	.L43
 	movq	24(%rsp), %rax
-	leaq	66820(%rsp), %rbp
+	leaq	205504(%rsp), %rbp
 	leaq	208640(%rsp), %r12
-	addq	$139780, %rax
+	subq	$1088, %rax
 	movq	%rax, 16(%rsp)
 	.p2align 4,,10
 	.p2align 3
 .L49:
-	movl	-4(%rbp), %r11d
-	testl	%r11d, %r11d
+	movl	-4(%rbp), %ebx
+	testl	%ebx, %ebx
 	je	.L46
-	movq	%r14, %rsi
+	movq	%r13, %rsi
 	movq	%rbp, %rdi
 	call	strcmp@PLT
 	testl	%eax, %eax
@@ -458,9 +467,9 @@ main:
 	call	__snprintf_chk@PLT
 	movq	%r12, %rdi
 	call	strlen@PLT
-	popq	%r9
-	.cfi_def_cfa_offset 209752
 	popq	%r10
+	.cfi_def_cfa_offset 209752
+	popq	%r11
 	.cfi_def_cfa_offset 209744
 	movq	%rax, %rbx
 	testq	%rax, %rax
@@ -469,7 +478,7 @@ main:
 	jmp	.L48
 	.p2align 4,,10
 	.p2align 3
-.L142:
+.L146:
 	addq	%rax, %r15
 	cmpq	%r15, %rbx
 	jbe	.L46
@@ -477,20 +486,20 @@ main:
 	movq	%rbx, %rdx
 	xorl	%ecx, %ecx
 	leaq	(%r12,%r15), %rsi
-	movl	%r13d, %edi
+	movl	%r14d, %edi
 	subq	%r15, %rdx
 	call	send@PLT
 	testq	%rax, %rax
-	jg	.L142
+	jg	.L146
 	movq	8(%rsp), %rax
 	cmpl	$0, (%rax)
 	je	.L35
-	movl	%r13d, %edx
+	movl	%r14d, %edx
 	leaq	.LC10(%rip), %rsi
 	movl	$1, %edi
 	xorl	%eax, %eax
 	call	__printf_chk@PLT
-	movl	%r13d, %edi
+	movl	%r14d, %edi
 	call	close@PLT
 	movq	8(%rsp), %rax
 	movl	$0, (%rax)
@@ -503,31 +512,30 @@ main:
 	movq	8(%rsp), %rax
 	movl	(%rax), %eax
 	testl	%eax, %eax
-	jne	.L67
+	jne	.L70
 	jmp	.L23
 	.p2align 4,,10
 	.p2align 3
 .L46:
-	addq	$1092, %rbp
+	subq	$1092, %rbp
 	cmpq	%rbp, 16(%rsp)
 	jne	.L49
 	jmp	.L35
 	.p2align 4,,10
 	.p2align 3
 .L36:
-	movq	%rbp, %rdi
 	movl	$4, %edx
 	leaq	.LC17(%rip), %rsi
+	movq	%rbp, %rdi
 	call	strncmp@PLT
-	movl	%eax, %ebp
 	testl	%eax, %eax
 	jne	.L50
-	leaq	207620(%rsp), %r14
+	leaq	207620(%rsp), %r13
 	movl	$32, %esi
-	movq	%r14, %rdi
+	movq	%r13, %rdi
 	call	strchr@PLT
 	testq	%rax, %rax
-	je	.L143
+	je	.L147
 	movb	$0, (%rax)
 	cmpb	$0, 207620(%rsp)
 	je	.L53
@@ -554,7 +562,7 @@ main:
 	cmpq	$15, %r13
 	jbe	.L55
 	jmp	.L35
-.L140:
+.L144:
 	movq	8(%rsp), %rax
 	xorl	%r13d, %r13d
 	movl	$18, %ebx
@@ -583,7 +591,7 @@ main:
 	movl	4(%rax), %r12d
 	.p2align 4,,10
 	.p2align 3
-.L66:
+.L69:
 	movq	%rbx, %rdx
 	xorl	%ecx, %ecx
 	leaq	0(%rbp,%r13), %rsi
@@ -594,19 +602,19 @@ main:
 	jle	.L35
 	addq	%rax, %r13
 	cmpq	$23, %r13
-	jbe	.L66
+	jbe	.L69
 	jmp	.L35
 .L42:
 	movq	8(%rsp), %rax
 	cmpl	$0, (%rax)
 	je	.L23
 	movl	$1, %edi
-	movl	%r13d, %edx
+	movl	%r14d, %edx
 	leaq	.LC10(%rip), %rsi
 	xorl	%eax, %eax
 	call	__printf_chk@PLT
-	movl	%r13d, %edi
-.L129:
+	movl	%r14d, %edi
+.L133:
 	call	close@PLT
 	movq	8(%rsp), %rax
 	movl	$0, (%rax)
@@ -618,7 +626,7 @@ main:
 	movq	8(%rsp), %rbx
 	salq	$6, %rbp
 	movl	$63, %edx
-	movq	%r14, %rsi
+	movq	%r13, %rsi
 	leaq	12(%rbx,%rbp), %rdi
 	call	strncpy@PLT
 	movslq	8(%rbx), %rdx
@@ -628,7 +636,7 @@ main:
 	movb	$0, 75(%rbx,%rdx)
 	movl	%eax, 8(%rbx)
 	jmp	.L39
-.L139:
+.L143:
 	movq	8(%rsp), %rax
 	xorl	%r13d, %r13d
 	movl	$28, %ebx
@@ -651,52 +659,49 @@ main:
 	jmp	.L23
 .L54:
 	leaq	1(%rax), %rbx
-	movq	%r14, %rdx
+	movq	%r13, %rdx
 	movl	$1, %edi
 	xorl	%eax, %eax
 	movq	%rbx, %rcx
 	leaq	.LC19(%rip), %rsi
 	call	__printf_chk@PLT
-	movq	24(%rsp), %rax
-	jmp	.L57
+	movq	24(%rsp), %rbp
+	movq	48(%rsp), %r12
+	jmp	.L58
 	.p2align 4,,10
 	.p2align 3
-.L145:
-	addl	$1, %ebp
-	addq	$1092, %rax
-	cmpl	$128, %ebp
-	je	.L144
-.L57:
-	movl	(%rax), %r8d
-	testl	%r8d, %r8d
-	jne	.L145
 .L56:
-	movslq	%ebp, %rbp
-	movl	$63, %edx
-	movq	%r14, %rsi
-	imulq	$1092, %rbp, %rbp
-	addq	24(%rsp), %rbp
-	leaq	208640(%rsp), %r13
-	movl	$1, 0(%rbp)
+	addq	$1092, %rbp
+	cmpq	%rbp, %r12
+	je	.L148
+.L58:
+	movl	0(%rbp), %r9d
+	testl	%r9d, %r9d
+	je	.L56
 	leaq	4(%rbp), %rdi
-	call	strncpy@PLT
-	movb	$0, 67(%rbp)
+	movq	%r13, %rsi
+	call	strcmp@PLT
+	testl	%eax, %eax
+	jne	.L56
+.L132:
 	leaq	68(%rbp), %rdi
-	movq	%rbx, %rsi
 	movl	$1023, %edx
+	movq	%rbx, %rsi
 	call	strncpy@PLT
-	movl	$1024, %esi
-	movq	%r13, %rdi
-	movq	%r14, %r9
 	movb	$0, 1091(%rbp)
-	leaq	.LC16(%rip), %r8
+.L57:
+	movl	$1024, %esi
+	movq	%r13, %r9
 	movl	$1, %edx
 	xorl	%eax, %eax
+	leaq	208640(%rsp), %r14
 	pushq	%rcx
 	.cfi_def_cfa_offset 209752
+	leaq	.LC16(%rip), %r8
 	movl	$1024, %ecx
 	pushq	%rbx
 	.cfi_def_cfa_offset 209760
+	movq	%r14, %rdi
 	call	__snprintf_chk@PLT
 	popq	%rsi
 	.cfi_def_cfa_offset 209752
@@ -705,53 +710,53 @@ main:
 	movq	56(%rsp), %rbp
 	.p2align 4,,10
 	.p2align 3
-.L65:
+.L68:
 	movl	0(%rbp), %edx
 	testl	%edx, %edx
-	je	.L59
+	je	.L62
 	movl	8(%rbp), %eax
 	testl	%eax, %eax
-	jle	.L59
+	jle	.L62
 	subl	$1, %eax
 	leaq	12(%rbp), %rbx
 	salq	$6, %rax
 	leaq	76(%rbp,%rax), %r15
-	jmp	.L62
+	jmp	.L65
 	.p2align 4,,10
 	.p2align 3
-.L146:
+.L149:
 	addq	$64, %rbx
 	cmpq	%r15, %rbx
-	je	.L59
-.L62:
-	movq	%r14, %rsi
+	je	.L62
+.L65:
+	movq	%r13, %rsi
 	movq	%rbx, %rdi
 	call	strcmp@PLT
 	testl	%eax, %eax
-	jne	.L146
-	movq	%r13, %rdi
+	jne	.L149
+	movq	%r14, %rdi
 	movl	4(%rbp), %r15d
 	xorl	%r12d, %r12d
 	call	strlen@PLT
 	movq	%rax, %rbx
 	testq	%rax, %rax
-	jne	.L64
-	jmp	.L59
+	jne	.L67
+	jmp	.L62
 	.p2align 4,,10
 	.p2align 3
-.L147:
+.L150:
 	addq	%rax, %r12
 	cmpq	%r12, %rbx
-	jbe	.L59
-.L64:
+	jbe	.L62
+.L67:
 	movq	%rbx, %rdx
 	xorl	%ecx, %ecx
-	leaq	0(%r13,%r12), %rsi
+	leaq	(%r14,%r12), %rsi
 	movl	%r15d, %edi
 	subq	%r12, %rdx
 	call	send@PLT
 	testq	%rax, %rax
-	jg	.L147
+	jg	.L150
 	movl	%r15d, %edx
 	leaq	.LC10(%rip), %rsi
 	movl	$1, %edi
@@ -765,12 +770,12 @@ main:
 	movl	$0, 2060(%rbp)
 	.p2align 4,,10
 	.p2align 3
-.L59:
+.L62:
 	addq	$2080, %rbp
 	cmpq	%rbp, 24(%rsp)
-	jne	.L65
+	jne	.L68
 	jmp	.L35
-.L143:
+.L147:
 	movq	8(%rsp), %rax
 	xorl	%r13d, %r13d
 	movl	$16, %ebp
@@ -791,31 +796,36 @@ main:
 	cmpq	$15, %r13
 	jbe	.L52
 	jmp	.L35
-.L144:
-	movq	24(%rsp), %rdi
-	movl	$138684, %edx
-	movl	$127, %ebp
-	leaq	67908(%rsp), %rsi
-	call	memmove@PLT
-	jmp	.L56
-.L138:
+.L148:
+	movq	24(%rsp), %rbp
+	movq	48(%rsp), %rax
+	jmp	.L60
+	.p2align 4,,10
+	.p2align 3
+.L59:
+	addq	$1092, %rbp
+	cmpq	%rbp, %rax
+	je	.L57
+.L60:
+	movl	0(%rbp), %r8d
+	testl	%r8d, %r8d
+	jne	.L59
+	movl	$1, 0(%rbp)
+	leaq	4(%rbp), %rdi
+	movl	$63, %edx
+	movq	%r13, %rsi
+	call	strncpy@PLT
+	movb	$0, 67(%rbp)
+	jmp	.L132
+.L142:
 	movl	$1, %edi
 	movl	%r12d, %edx
 	leaq	.LC10(%rip), %rsi
 	xorl	%eax, %eax
 	call	__printf_chk@PLT
 	movl	%r12d, %edi
-	jmp	.L129
-.L132:
-	movq	0(%rbp), %rcx
-	movq	stderr(%rip), %rdi
-	leaq	.LC0(%rip), %rdx
-	xorl	%eax, %eax
-	movl	$1, %esi
-	call	__fprintf_chk@PLT
-	movl	$1, %eax
-	jmp	.L1
-.L137:
+	jmp	.L133
+.L141:
 	movq	88(%rsp), %rdx
 	movl	44(%rsp), %edi
 	leaq	112(%rsp), %rsi
@@ -824,13 +834,13 @@ main:
 	movl	%eax, %r12d
 	movq	56(%rsp), %rax
 	testl	%r12d, %r12d
-	js	.L148
+	js	.L151
 	movq	24(%rsp), %rdx
 	jmp	.L17
 .L19:
 	addq	$2080, %rax
 	cmpq	%rax, %rdx
-	je	.L149
+	je	.L152
 .L17:
 	cmpl	$0, (%rax)
 	jne	.L19
@@ -853,11 +863,11 @@ main:
 	xorl	%eax, %eax
 	call	__printf_chk@PLT
 	jmp	.L16
-.L148:
+.L151:
 	leaq	.LC7(%rip), %rdi
 	call	perror@PLT
 	jmp	.L16
-.L149:
+.L152:
 	xorl	%ebp, %ebp
 	leaq	.LC9(%rip), %r13
 	movl	$17, %ebx
@@ -877,34 +887,34 @@ main:
 	movl	%r12d, %edi
 	call	close@PLT
 	jmp	.L16
-.L133:
+.L135:
+	call	__stack_chk_fail@PLT
+.L137:
 	leaq	.LC1(%rip), %rdi
 	call	perror@PLT
 	movl	$1, %eax
 	jmp	.L1
-.L134:
+.L138:
 	leaq	.LC2(%rip), %rdi
 	call	perror@PLT
 	movl	44(%rsp), %edi
 	call	close@PLT
 	movl	$1, %eax
 	jmp	.L1
-.L135:
+.L139:
 	leaq	.LC3(%rip), %rdi
 	call	perror@PLT
 	movl	44(%rsp), %edi
 	call	close@PLT
 	movl	$1, %eax
 	jmp	.L1
-.L136:
+.L140:
 	leaq	.LC4(%rip), %rdi
 	call	perror@PLT
 	movl	44(%rsp), %edi
 	call	close@PLT
 	movl	$1, %eax
 	jmp	.L1
-.L131:
-	call	__stack_chk_fail@PLT
 	.cfi_endproc
 .LFE69:
 	.size	main, .-main
