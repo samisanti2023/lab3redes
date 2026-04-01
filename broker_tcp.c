@@ -101,32 +101,6 @@ static void remove_client(Client clients[], int index) {
     clients[index].buffer_len = 0;
 }
 
-static void send_retained_messages(const RetainedMessage retained_messages[],
-                                   Client clients[],
-                                   int index,
-                                   const char *topic) {
-    int i;
-    for (i = 0; i < MAX_RETAINED_MESSAGES; i++) {
-        char out[BUFFER_SIZE];
-
-        if (!retained_messages[i].active) {
-            continue;
-        }
-        if (!same_topic(retained_messages[i].topic, topic)) {
-            continue;
-        }
-
-        snprintf(out, sizeof(out), "MSG %s %s\n",
-                 retained_messages[i].topic,
-                 retained_messages[i].message);
-
-        if (send_all(clients[index].fd, out) < 0) {
-            remove_client(clients, index);
-            return;
-        }
-    }
-}
-
 static void forward_message(Client clients[], const char *topic, const char *message) {
     char out[BUFFER_SIZE];
     int i;
@@ -170,6 +144,32 @@ static void send_retained_messages(const RetainedMessage retained_messages[],
 
         if (send_all(clients[index].fd, out) < 0) {
             remove_client(clients, index);
+            return;
+        }
+    }
+}
+
+static void store_retained_message(RetainedMessage retained_messages[],
+                                    const char *topic,
+                                    const char *message) {
+    int i;
+    /* Update existing retained message for topic if present */
+    for (i = 0; i < MAX_RETAINED_MESSAGES; i++) {
+        if (retained_messages[i].active &&
+            strcmp(retained_messages[i].topic, topic) == 0) {
+            strncpy(retained_messages[i].message, message, BUFFER_SIZE - 1);
+            retained_messages[i].message[BUFFER_SIZE - 1] = '\0';
+            return;
+        }
+    }
+    /* Find a free slot */
+    for (i = 0; i < MAX_RETAINED_MESSAGES; i++) {
+        if (!retained_messages[i].active) {
+            retained_messages[i].active = 1;
+            strncpy(retained_messages[i].topic, topic, MAX_TOPIC_LEN - 1);
+            retained_messages[i].topic[MAX_TOPIC_LEN - 1] = '\0';
+            strncpy(retained_messages[i].message, message, BUFFER_SIZE - 1);
+            retained_messages[i].message[BUFFER_SIZE - 1] = '\0';
             return;
         }
     }
